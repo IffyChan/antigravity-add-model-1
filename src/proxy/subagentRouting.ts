@@ -180,6 +180,17 @@ function isSessionStartHookMessage(content: { role?: string; parts?: Record<stri
   );
 }
 
+/** A PreInvocation hook can inject the workspace memory index ahead of the child prompt too. */
+function isWorkspaceMemoryPreamble(content: { role?: string; parts?: Record<string, unknown>[] }): boolean {
+  if (content.role !== 'user' || !Array.isArray(content.parts) || !content.parts.length) return false;
+  if (content.parts.some((part) => typeof part.text !== 'string' || part.functionCall || part.functionResponse))
+    return false;
+  const text = content.parts.map((part) => part.text as string).join('');
+  return (
+    text.includes('Workspace Long-Term Memory') || text.includes('Durable Index') || text.includes('Workspace Memory')
+  );
+}
+
 function callKey(scope: string, id: string): string {
   return JSON.stringify([scope, id]);
 }
@@ -337,7 +348,7 @@ export class SubagentRoutingBridge {
         content.role === 'user' &&
         content.parts?.some((part) => typeof part.text === 'string' && !part.functionResponse && !part.functionCall)
       ) {
-        if (isSessionStartHookMessage(content)) continue;
+        if (isSessionStartHookMessage(content) || isWorkspaceMemoryPreamble(content)) continue;
         firstUser = index;
         break;
       }
